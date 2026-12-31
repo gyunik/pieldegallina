@@ -192,32 +192,38 @@ export function App() {
 
               <div className="filter-group">
                 <div className="filter-group-title">Categoría</div>
-                <div className="filter-pills">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      className={`filter-pill ${activeCategory === cat.id ? 'active' : ''}`}
-                      onClick={() => setActiveCategory(cat.id as CategoryId)}
-                    >
-                      {cat.label}
-                    </button>
+                <div className="filter-checkbox-list">
+                  {CATEGORIES.filter((c) => c.id !== 'todas').map((cat) => (
+                    <label key={cat.id} className="filter-checkbox-item">
+                      <input
+                        type="checkbox"
+                        checked={activeCategory === 'todas' || activeCategory === cat.id}
+                        onChange={() =>
+                          setActiveCategory(
+                            activeCategory === cat.id ? 'todas' : (cat.id as CategoryId)
+                          )
+                        }
+                      />
+                      <span>
+                        {cat.label} ({cat.count})
+                      </span>
+                    </label>
                   ))}
                 </div>
               </div>
 
               <div className="filter-group">
                 <div className="filter-group-title">Corte / Género</div>
-                <div className="filter-pills">
+                <div className="filter-checkbox-list">
                   {ALL_FITS.map((fit) => (
-                    <button
-                      key={fit}
-                      type="button"
-                      className={`filter-pill ${selectedFit === fit ? 'active' : ''}`}
-                      onClick={() => setSelectedFit(selectedFit === fit ? null : fit)}
-                    >
-                      {fit}
-                    </button>
+                    <label key={fit} className="filter-checkbox-item">
+                      <input
+                        type="checkbox"
+                        checked={selectedFit === fit}
+                        onChange={() => setSelectedFit(selectedFit === fit ? null : fit)}
+                      />
+                      <span>{fit}</span>
+                    </label>
                   ))}
                 </div>
               </div>
