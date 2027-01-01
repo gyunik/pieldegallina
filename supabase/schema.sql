@@ -129,6 +129,14 @@ create policy "Authenticated can read order items"
   to authenticated
   using (true);
 
+-- Permisos de tabla explícitos para anon y authenticated (requerido además de RLS)
+grant usage on schema public to anon, authenticated;
+grant select on public.products, public.product_variants to anon;
+grant select, insert, update, delete on public.products, public.product_variants to authenticated;
+grant select, update on public.orders to authenticated;
+grant select on public.order_items to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- 5. Función atómica para crear pedido y descontar stock
 create or replace function public.create_order_and_deduct_stock(
   p_customer_name text,
