@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {!logoError ? (
                 <img
-                  src={`${import.meta.env.BASE_URL}logo-piel-de-gallina.png`}
+                  src={`${import.meta.env.BASE_URL}logo-piel-de-gallina.jpg`}
                   alt="Piel de Gallina"
                   className="brand-logo-img"
                   onError={() => setLogoError(true)}
