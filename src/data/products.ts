@@ -1,4 +1,5 @@
 import { ColorOption, Product } from '../types';
+import { buildFallbackStockMap } from '../utils/stock';
 
 export const PALETTE: Record<string, ColorOption> = {
   blanco: { id: 'blanco', name: 'Blanco Banda Roja', hex: '#FFFFFF', isLight: true },
@@ -20,7 +21,7 @@ export const CATEGORIES = [
   { id: 'ninos', label: 'Niños', count: 1 },
 ] as const;
 
-export const PRODUCTS: Product[] = [
+const RAW_PRODUCTS: Omit<Product, 'stockByVariant'>[] = [
   {
     id: 'rp-titular-2526',
     sku: 'PG-TIT-2526',
@@ -230,3 +231,9 @@ export const PRODUCTS: Product[] = [
       'Para los más chicos de la familia millonaria. Tela suave, fresca y resistente. Equivalencia: XS (4-6), S (8-10), M (12), L (14-16).',
   },
 ];
+
+export const PRODUCTS: Product[] = RAW_PRODUCTS.map((p) => ({
+  ...p,
+  isActive: true,
+  stockByVariant: buildFallbackStockMap(p),
+}));

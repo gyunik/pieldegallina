@@ -1,17 +1,23 @@
 import React, { useState, useMemo } from 'react';
 import { X, Plus, Minus, Check, ShoppingBag } from 'lucide-react';
-import { Product, SizeCode } from '../types';
+import { CartItem, Product, SizeCode } from '../types';
 import {
   VOLUME_TIERS,
   formatArs,
   getTierForQuantity,
   getUnitPriceForQuantity,
 } from '../utils/pricing';
+import {
+  getCartQtyForVariant,
+  getVariantStock,
+  resolveProductImageUrl,
+} from '../utils/stock';
 import { GarmentIllustration } from './GarmentIllustration';
 
 interface ProductModalProps {
   product: Product;
   initialColorId: string;
+  cartItems: CartItem[];
   onClose: () => void;
   onAddBulkToCart: (
     productId: string,
@@ -23,18 +29,54 @@ interface ProductModalProps {
 export const ProductModal: React.FC<ProductModalProps> = ({
   product,
   initialColorId,
+  cartItems,
   onClose,
   onAddBulkToCart,
 }) => {
-  const [selectedColorId, setSelectedColorId] = useState(initialColorId);
+  const [selectedColorId, setSelectedColorId] = useState(
+    initialColorId || product.colors[0]?.id || ''
+  );
   const [imgError, setImgError] = useState(false);
-  const [sizeQuantities, setSizeQuantities] = useState<
-    Partial<Record<SizeCode, number>>
-  >({ [product.sizes[1] ?? product.sizes[0]]: 1 });
-  const [addedFeedback, setAddedFeedback] = useState(false);
 
   const activeColor =
     product.colors.find((c) => c.id === selectedColorId) ?? product.colors[0];
+
+  const getAvailableForSize = (colorId: string, size: SizeCode): number => {
+    const stock = getVariantStock(product, colorId, size);
+    const inCart = getCartQtyForVariant(cartItems, product.id, colorId, size);
+    return Math.max(0, stock - inCart);
+  };
+
+  const [sizeQuantities, setSizeQuantities] = useState<
+    Partial<Record<SizeCode, number>>
+  >(() => {
+    const initColor = initialColorId || product.colors[0]?.id || '';
+    const firstAvailable = product.sizes.find(
+      (sz) =>
+        Math.max(
+          0,
+          getVariantStock(product, initColor, sz) -
+            getCartQtyForVariant(cartItems, product.id, initColor, sz)
+        ) > 0
+    );
+    return firstAvailable ? { [firstAvailable]: 1 } : {};
+  });
+  const [addedFeedback, setAddedFeedback] = useState(false);
+
+  const handleSelectColor = (colorId: string) => {
+    setSelectedColorId(colorId);
+    setSizeQuantities((prev) => {
+      const clamped: Partial<Record<SizeCode, number>> = {};
+      for (const size of product.sizes) {
+        const max = getAvailableForSize(colorId, size);
+        const cur = prev[size] ?? 0;
+        if (cur > 0 && max > 0) {
+          clamped[size] = Math.min(cur, max);
+        }
+      }
+      return clamped;
+    });
+  };
 
   const totalUnits = useMemo(() => {
     return Object.values(sizeQuantities).reduce((sum, q) => sum + (q ?? 0), 0);
@@ -50,31 +92,35 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const totalSavings = fullPriceTotal - totalAmount;
 
   const updateSizeQty = (size: SizeCode, delta: number) => {
+    const max = getAvailableForSize(activeColor?.id ?? '', size);
     setSizeQuantities((prev) => {
       const current = prev[size] ?? 0;
-      const next = Math.max(0, current + delta);
+      const next = Math.min(max, Math.max(0, current + delta));
       return { ...prev, [size]: next };
     });
   };
 
   const setExactQty = (size: SizeCode, value: string) => {
+    const max = getAvailableForSize(activeColor?.id ?? '', size);
     const parsed = parseInt(value, 10);
     setSizeQuantities((prev) => ({
       ...prev,
-      [size]: Number.isNaN(parsed) || parsed < 0 ? 0 : parsed,
+      [size]:
+        Number.isNaN(parsed) || parsed < 0 ? 0 : Math.min(max, parsed),
     }));
   };
 
   const handleQuickCurve = (qtyEach: number) => {
     const next: Partial<Record<SizeCode, number>> = {};
     product.sizes.forEach((s) => {
-      next[s] = qtyEach;
+      const max = getAvailableForSize(activeColor?.id ?? '', s);
+      next[s] = qtyEach === 0 ? 0 : Math.min(qtyEach, max);
     });
     setSizeQuantities(next);
   };
 
   const handleAdd = () => {
-    if (totalUnits <= 0) return;
+    if (totalUnits <= 0 || !activeColor) return;
     onAddBulkToCart(product.id, activeColor.id, sizeQuantities);
     setAddedFeedback(true);
     setTimeout(() => {
@@ -97,9 +143,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
         <div className="modal-left">
           <div style={{ textAlign: 'center', padding: '16px 0' }}>
-            {!imgError ? (
+            {!imgError && product.image ? (
               <img
-                src={`${import.meta.env.BASE_URL}${product.image}`}
+                key={product.image}
+                src={resolveProductImageUrl(product.image)}
                 alt={product.name}
                 onError={() => setImgError(true)}
                 style={{
@@ -114,14 +161,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             ) : (
               <GarmentIllustration
                 silhouette={product.silhouette}
-                colorHex={activeColor.hex}
-                isLight={activeColor.isLight}
+                colorHex={activeColor?.hex ?? '#FFFFFF'}
+                isLight={activeColor?.isLight}
                 pattern={product.pattern}
                 size={220}
               />
             )}
             <div style={{ marginTop: 10, fontSize: 13, fontWeight: 700, color: 'var(--secondary)' }}>
-              Variante seleccionada: {activeColor.name}
+              Variante seleccionada: {activeColor?.name}
             </div>
           </div>
 
@@ -189,10 +236,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <button
                   key={c.id}
                   type="button"
-                  className={`swatch-btn ${activeColor.id === c.id ? 'active' : ''}`}
+                  className={`swatch-btn ${activeColor?.id === c.id ? 'active' : ''}`}
                   style={{ backgroundColor: c.hex }}
                   title={c.name}
-                  onClick={() => setSelectedColorId(c.id)}
+                  onClick={() => handleSelectColor(c.id)}
                   aria-label={`Color ${c.name}`}
                 />
               ))}
@@ -238,7 +285,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               }}
             >
               <span style={{ fontSize: 12.5, fontWeight: 700 }}>
-                3. Armá tu pedido por talle
+                3. Armá tu pedido por talle (stock real)
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
@@ -268,16 +315,20 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <div className="matrix-grid">
               {product.sizes.map((size) => {
                 const qty = sizeQuantities[size] ?? 0;
+                const available = getAvailableForSize(activeColor?.id ?? '', size);
+                const exhausted = available === 0;
                 return (
                   <div
                     key={size}
                     className={`matrix-cell ${qty > 0 ? 'has-qty' : ''}`}
+                    style={{ opacity: exhausted ? 0.55 : 1 }}
                   >
                     <span className="matrix-size-label">{size}</span>
                     <div className="matrix-qty-controls">
                       <button
                         type="button"
                         className="qty-step-btn"
+                        disabled={qty <= 0}
                         onClick={() => updateSizeQty(size, -1)}
                         aria-label={`Restar talle ${size}`}
                       >
@@ -286,6 +337,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       <input
                         type="number"
                         min={0}
+                        max={available}
+                        disabled={exhausted}
                         className="qty-input"
                         value={qty}
                         onChange={(e) => setExactQty(size, e.target.value)}
@@ -294,11 +347,22 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       <button
                         type="button"
                         className="qty-step-btn"
+                        disabled={qty >= available}
                         onClick={() => updateSizeQty(size, 1)}
                         aria-label={`Sumar talle ${size}`}
                       >
                         <Plus size={12} />
                       </button>
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 4,
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: exhausted ? 'var(--primary)' : 'var(--text-soft)',
+                      }}
+                    >
+                      {exhausted ? 'Sin stock' : `Disp: ${available}`}
                     </div>
                   </div>
                 );

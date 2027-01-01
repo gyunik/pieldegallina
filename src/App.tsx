@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { CATEGORIES, PALETTE, PRODUCTS } from './data/products';
+import { isSupabaseConfigured } from './lib/supabase';
+import { fetchCatalogProducts } from './services/inventory';
 import { CartItem, CategoryId, GenderFit, Product, SizeCode } from './types';
 import { getUnitPriceForQuantity } from './utils/pricing';
+import { getVariantStock } from './utils/stock';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { ProductCard } from './components/ProductCard';
 import { ProductModal } from './components/ProductModal';
 import { CartDrawer } from './components/CartDrawer';
+import { AdminPanel } from './components/AdminPanel';
 import { Footer } from './components/Footer';
 
 const ALL_FITS: GenderFit[] = ['Unisex', 'Hombre', 'Mujer', 'Niños'];
@@ -15,6 +19,9 @@ const ALL_SIZES: SizeCode[] = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
 const FILTER_COLORS = Object.values(PALETTE);
 
 export function App() {
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  const [loadingCatalog, setLoadingCatalog] = useState(isSupabaseConfigured);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<CategoryId>('todas');
   const [selectedFit, setSelectedFit] = useState<GenderFit | null>(null);
@@ -24,16 +31,35 @@ export function App() {
   const [sortBy, setSortBy] = useState<'popular' | 'price-asc' | 'price-desc'>('popular');
 
   const [modalState, setModalState] = useState<{
-    product: Product;
+    productId: string;
     colorId: string;
   } | null>(null);
 
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [adminOpen, setAdminOpen] = useState(() => window.location.hash === '#admin');
+
+  const refreshCatalog = useCallback(async () => {
+    const res = await fetchCatalogProducts(false);
+    setProducts(res.products);
+    setLoadingCatalog(false);
+  }, []);
+
+  useEffect(() => {
+    refreshCatalog();
+  }, [refreshCatalog]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { todas: products.length };
+    for (const p of products) {
+      counts[p.category] = (counts[p.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = PRODUCTS.filter((p) => {
+    const list = products.filter((p) => {
       if (activeCategory !== 'todas' && p.category !== activeCategory) return false;
       if (selectedFit && p.fit !== selectedFit) return false;
       if (selectedColorId && !p.colors.some((c) => c.id === selectedColorId)) return false;
@@ -55,7 +81,16 @@ export function App() {
     return [...list].sort(
       (a, b) => (b.isBestSeller ? 1 : 0) - (a.isBestSeller ? 1 : 0) || b.reviewsCount - a.reviewsCount
     );
-  }, [activeCategory, selectedFit, selectedColorId, selectedSize, onlyRetroWeight, searchQuery, sortBy]);
+  }, [
+    products,
+    activeCategory,
+    selectedFit,
+    selectedColorId,
+    selectedSize,
+    onlyRetroWeight,
+    searchQuery,
+    sortBy,
+  ]);
 
   const totalCartUnits = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
@@ -64,31 +99,33 @@ export function App() {
 
   const cartSubtotal = useMemo(() => {
     return cartItems.reduce((sum, item) => {
-      const product = PRODUCTS.find((p) => p.id === item.productId);
+      const product = products.find((p) => p.id === item.productId);
       if (!product) return sum;
       return sum + getUnitPriceForQuantity(product.basePriceArs, totalCartUnits) * item.quantity;
     }, 0);
-  }, [cartItems, totalCartUnits]);
+  }, [products, cartItems, totalCartUnits]);
 
   const handleAddBulkToCart = (
     productId: string,
     colorId: string,
     quantities: Partial<Record<SizeCode, number>>
   ) => {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return;
+
     setCartItems((prev) => {
       const next = [...prev];
       (Object.entries(quantities) as [SizeCode, number][]).forEach(([size, qty]) => {
         if (!qty || qty <= 0) return;
+        const maxStock = getVariantStock(product, colorId, size);
         const existingIdx = next.findIndex(
           (it) => it.productId === productId && it.colorId === colorId && it.size === size
         );
         if (existingIdx >= 0) {
-          next[existingIdx] = {
-            ...next[existingIdx],
-            quantity: next[existingIdx].quantity + qty,
-          };
-        } else {
-          next.push({ productId, colorId, size, quantity: qty });
+          const clamped = Math.min(maxStock, next[existingIdx].quantity + qty);
+          next[existingIdx] = { ...next[existingIdx], quantity: clamped };
+        } else if (maxStock > 0) {
+          next.push({ productId, colorId, size, quantity: Math.min(maxStock, qty) });
         }
       });
       return next;
@@ -98,11 +135,15 @@ export function App() {
   const handleUpdateCartQty = (index: number, delta: number) => {
     setCartItems((prev) => {
       const next = [...prev];
-      const updated = next[index].quantity + delta;
+      const item = next[index];
+      if (!item) return prev;
+      const product = products.find((p) => p.id === item.productId);
+      const maxStock = product ? getVariantStock(product, item.colorId, item.size) : item.quantity;
+      const updated = Math.min(maxStock, item.quantity + delta);
       if (updated <= 0) {
         next.splice(index, 1);
       } else {
-        next[index] = { ...next[index], quantity: updated };
+        next[index] = { ...item, quantity: updated };
       }
       return next;
     });
@@ -133,6 +174,10 @@ export function App() {
     document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const modalProduct = modalState
+    ? products.find((p) => p.id === modalState.productId) ?? null
+    : null;
+
   return (
     <div>
       <Header
@@ -146,17 +191,16 @@ export function App() {
         cartCount={totalCartUnits}
         cartSubtotal={cartSubtotal}
         onOpenCart={() => setCartOpen(true)}
-        onOpenWholesaleInfo={() => {
-          document.getElementById('escala-mayorista')?.scrollIntoView({ behavior: 'smooth' });
-        }}
+        onOpenAdmin={() => setAdminOpen(true)}
       />
 
       <HeroSection
-        onScrollToCatalog={scrollToCatalog}
-        onSelectRetro={() => {
-          setActiveCategory('retro');
+        activeCategory={activeCategory}
+        onSelectCategory={(cat) => {
+          setActiveCategory(cat);
           scrollToCatalog();
         }}
+        onScrollToCatalog={scrollToCatalog}
       />
 
       <main className="catalog-section" id="catalogo">
@@ -167,12 +211,18 @@ export function App() {
                 Catálogo Oficial de Camisetas
               </h2>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-                Precios finales en pesos argentinos (ARS) • Descuento por pack aplicado al elegir cantidad
+                Precios finales en pesos argentinos (ARS) • Stock real por talle • Descuento por pack
               </p>
             </div>
             <div className="results-count">
-              <strong>{filteredProducts.length}</strong>{' '}
-              {filteredProducts.length === 1 ? 'modelo disponible' : 'modelos disponibles'}
+              {loadingCatalog ? (
+                'Cargando stock...'
+              ) : (
+                <>
+                  <strong>{filteredProducts.length}</strong>{' '}
+                  {filteredProducts.length === 1 ? 'modelo disponible' : 'modelos disponibles'}
+                </>
+              )}
             </div>
           </div>
 
@@ -205,7 +255,7 @@ export function App() {
                         }
                       />
                       <span>
-                        {cat.label} ({cat.count})
+                        {cat.label} ({categoryCounts[cat.id] ?? 0})
                       </span>
                     </label>
                   ))}
@@ -325,7 +375,7 @@ export function App() {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      onSelect={(p, colorId) => setModalState({ product: p, colorId })}
+                      onSelect={(p, colorId) => setModalState({ productId: p.id, colorId })}
                     />
                   ))}
                 </div>
@@ -337,10 +387,11 @@ export function App() {
 
       <Footer />
 
-      {modalState && (
+      {modalProduct && modalState && (
         <ProductModal
-          product={modalState.product}
+          product={modalProduct}
           initialColorId={modalState.colorId}
+          cartItems={cartItems}
           onClose={() => setModalState(null)}
           onAddBulkToCart={handleAddBulkToCart}
         />
@@ -350,10 +401,18 @@ export function App() {
         isOpen={cartOpen}
         onClose={() => setCartOpen(false)}
         items={cartItems}
-        products={PRODUCTS}
+        products={products}
+        isSupabaseReady={isSupabaseConfigured}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
         onClearCart={() => setCartItems([])}
+        onOrderSuccess={refreshCatalog}
+      />
+
+      <AdminPanel
+        isOpen={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        onCatalogChanged={refreshCatalog}
       />
     </div>
   );

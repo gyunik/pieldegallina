@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, ShoppingBag, X, Shield, Trophy } from 'lucide-react';
+import { Search, ShoppingBag, X, Shield, Trophy, Lock } from 'lucide-react';
 import { CATEGORIES } from '../data/products';
 import { CategoryId } from '../types';
 import { formatArs } from '../utils/pricing';
@@ -12,7 +12,7 @@ interface HeaderProps {
   cartCount: number;
   cartSubtotal: number;
   onOpenCart: () => void;
-  onOpenWholesaleInfo: () => void;
+  onOpenAdmin: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -23,7 +23,7 @@ export const Header: React.FC<HeaderProps> = ({
   cartCount,
   cartSubtotal,
   onOpenCart,
-  onOpenWholesaleInfo,
+  onOpenAdmin,
 }) => {
   const [logoError, setLogoError] = useState(false);
 
@@ -165,17 +165,20 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 className="header-link-btn hide-mobile"
-                onClick={onOpenWholesaleInfo}
-              >
-                Peñas & Packs
-              </button>
-              <button
-                type="button"
-                className="header-link-btn hide-mobile"
                 onClick={() => onCategoryChange('retro')}
               >
                 <Trophy size={14} color="#C5A059" />
                 Archivo Retro
+              </button>
+
+              <button
+                type="button"
+                className="header-link-btn"
+                onClick={onOpenAdmin}
+                title="Panel de Inventario y Pedidos"
+              >
+                <Lock size={14} />
+                <span className="hide-mobile">Admin</span>
               </button>
 
               <button type="button" className="cart-btn" onClick={onOpenCart}>

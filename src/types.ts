@@ -49,6 +49,9 @@ export interface Product {
   reviewsCount: number;
   description: string;
   isBestSeller?: boolean;
+  isActive?: boolean;
+  /** Mapa `${colorId}::${size}` -> unidades disponibles */
+  stockByVariant: Record<string, number>;
 }
 
 export interface CartItem {
@@ -63,4 +66,48 @@ export interface VolumeTier {
   maxQty: number | null;
   discountPct: number;
   label: string;
+}
+
+export type ShippingZone = 'retiro' | 'amba' | 'interior';
+export type PaymentMethod = 'transferencia' | 'mercadopago';
+export type OrderStatus = 'pendiente' | 'pagado' | 'enviado' | 'cancelado';
+
+export interface CheckoutCustomer {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+export interface CreateOrderResult {
+  order_id: string;
+  order_number: number;
+  total_ars: number;
+}
+
+export interface OrderItemRecord {
+  id: string;
+  productId: string;
+  productName: string;
+  colorId: string;
+  colorName: string;
+  size: string;
+  quantity: number;
+  unitPriceArs: number;
+}
+
+export interface OrderRecord {
+  id: string;
+  orderNumber: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  shippingZone: ShippingZone;
+  paymentMethod: PaymentMethod;
+  subtotalArs: number;
+  discountArs: number;
+  shippingArs: number;
+  totalArs: number;
+  status: OrderStatus;
+  createdAt: string;
+  items: OrderItemRecord[];
 }
