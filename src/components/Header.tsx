@@ -56,41 +56,12 @@ export const Header: React.FC<HeaderProps> = ({
               title="Piel de Gallina — Inicio"
             >
               {!logoError ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <img
-                    src={`${import.meta.env.BASE_URL}logo-piel-de-gallina.png`}
-                    alt="Piel de Gallina"
-                    style={{
-                      width: 44,
-                      height: 44,
-                      objectFit: 'contain',
-                      border: '1.5px solid #1A1A1A',
-                      borderRadius: 4,
-                      padding: 2,
-                      background: '#FFFFFF',
-                    }}
-                    onError={() => setLogoError(true)}
-                  />
-                  <div style={{ lineHeight: 1.05 }}>
-                    <strong
-                      className="font-display"
-                      style={{ fontSize: 18, color: '#1A1A1A', display: 'block' }}
-                    >
-                      PIEL DE GALLINA
-                    </strong>
-                    <span
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: '#C8102E',
-                        letterSpacing: '0.08em',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Camisetas de River
-                    </span>
-                  </div>
-                </div>
+                <img
+                  src={`${import.meta.env.BASE_URL}logo-piel-de-gallina.png`}
+                  alt="Piel de Gallina"
+                  className="brand-logo-img"
+                  onError={() => setLogoError(true)}
+                />
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div
