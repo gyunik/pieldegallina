@@ -63,12 +63,11 @@ a {
 
 /* Announcement Bar */
 .announcement-bar {
-  background: var(--secondary);
+  background: var(--primary);
   color: #ffffff;
   font-size: 12px;
   font-weight: 500;
   padding: 8px 0;
-  border-bottom: 2px solid var(--gold);
 }
 
 .announcement-bar-inner {
@@ -87,7 +86,7 @@ a {
 }
 
 .announcement-pill {
-  background: var(--primary);
+  background: var(--secondary);
   color: #ffffff;
   padding: 3px 8px;
   border-radius: var(--radius-xs);
@@ -100,7 +99,7 @@ a {
 .announcement-right {
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--gold);
+  color: #ffffff;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -131,9 +130,9 @@ a {
 }
 
 .brand-logo-img {
-  height: 60px;
+  height: 76px;
   width: auto;
-  max-width: 260px;
+  max-width: 320px;
   object-fit: contain;
   display: block;
 }
@@ -1119,11 +1118,11 @@ a {
 }
 
 .site-footer {
-  background: var(--secondary);
-  color: #e5e7eb;
+  background: var(--primary);
+  color: #ffffff;
   padding: 44px 0 24px;
   font-size: 13px;
-  border-top: 4px solid var(--primary);
+  border-top: 4px solid var(--secondary);
 }
 
 .footer-grid {
@@ -1131,7 +1130,7 @@ a {
   grid-template-columns: 1.4fr 1fr 1fr 1.2fr;
   gap: 28px;
   padding-bottom: 28px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 .footer-grid h4 {
@@ -1149,7 +1148,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  color: #d1d5db;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .footer-badges {
@@ -1159,7 +1158,7 @@ a {
 }
 
 .footer-pill {
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   border-radius: var(--radius-xs);
   padding: 4px 8px;
   font-size: 11px;
@@ -1174,7 +1173,7 @@ a {
   flex-wrap: wrap;
   gap: 12px;
   font-size: 12px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 /* Responsive */
@@ -1213,8 +1212,8 @@ a {
     padding: 12px 0;
   }
   .brand-logo-img {
-    height: 40px;
-    max-width: 180px;
+    height: 46px;
+    max-width: 200px;
   }
   .search-wrap {
     order: 3;
