@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 import { CATEGORIES, PALETTE, PRODUCTS } from './data/products';
 import { isSupabaseConfigured } from './lib/supabase';
 import { fetchCatalogProducts } from './services/inventory';
@@ -38,6 +38,21 @@ export function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [adminOpen, setAdminOpen] = useState(() => window.location.hash === '#admin');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileFiltersOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileFiltersOpen]);
 
   const refreshCatalog = useCallback(async () => {
     const res = await fetchCatalogProducts(false);
@@ -170,6 +185,152 @@ export function App() {
     onlyRetroWeight ||
     searchQuery.trim() !== '';
 
+  const activeFilterCount = [
+    activeCategory !== 'todas',
+    selectedFit !== null,
+    selectedColorId !== null,
+    selectedSize !== null,
+    onlyRetroWeight,
+  ].filter(Boolean).length;
+
+  const activeFilterChips = useMemo(() => {
+    const chips: { key: string; label: string; onRemove: () => void }[] = [];
+    if (activeCategory !== 'todas') {
+      const catLabel = CATEGORIES.find((c) => c.id === activeCategory)?.label ?? activeCategory;
+      chips.push({
+        key: 'category',
+        label: catLabel,
+        onRemove: () => setActiveCategory('todas'),
+      });
+    }
+    if (selectedFit) {
+      chips.push({
+        key: 'fit',
+        label: selectedFit,
+        onRemove: () => setSelectedFit(null),
+      });
+    }
+    if (selectedColorId) {
+      const colorName = FILTER_COLORS.find((c) => c.id === selectedColorId)?.name ?? selectedColorId;
+      chips.push({
+        key: 'color',
+        label: colorName,
+        onRemove: () => setSelectedColorId(null),
+      });
+    }
+    if (selectedSize) {
+      chips.push({
+        key: 'size',
+        label: `Talle ${selectedSize}`,
+        onRemove: () => setSelectedSize(null),
+      });
+    }
+    if (onlyRetroWeight) {
+      chips.push({
+        key: 'weight',
+        label: '+200 g/m²',
+        onRemove: () => setOnlyRetroWeight(false),
+      });
+    }
+    if (searchQuery.trim() !== '') {
+      chips.push({
+        key: 'search',
+        label: `“${searchQuery.trim()}”`,
+        onRemove: () => setSearchQuery(''),
+      });
+    }
+    return chips;
+  }, [activeCategory, selectedFit, selectedColorId, selectedSize, onlyRetroWeight, searchQuery]);
+
+  const renderFilterControls = () => (
+    <>
+      <div className="filter-group">
+        <div className="filter-group-title">Categoría</div>
+        <div className="filter-checkbox-list">
+          {CATEGORIES.filter((c) => c.id !== 'todas').map((cat) => (
+            <label key={cat.id} className="filter-checkbox-item">
+              <input
+                type="checkbox"
+                checked={activeCategory === 'todas' || activeCategory === cat.id}
+                onChange={() =>
+                  setActiveCategory(
+                    activeCategory === cat.id ? 'todas' : (cat.id as CategoryId)
+                  )
+                }
+              />
+              <span>
+                {cat.label} ({categoryCounts[cat.id] ?? 0})
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="filter-group">
+        <div className="filter-group-title">Corte / Género</div>
+        <div className="filter-checkbox-list">
+          {ALL_FITS.map((fit) => (
+            <label key={fit} className="filter-checkbox-item">
+              <input
+                type="checkbox"
+                checked={selectedFit === fit}
+                onChange={() => setSelectedFit(selectedFit === fit ? null : fit)}
+              />
+              <span>{fit}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="filter-group">
+        <div className="filter-group-title">Color Base</div>
+        <div className="swatch-grid">
+          {FILTER_COLORS.map((color) => (
+            <button
+              key={color.id}
+              type="button"
+              className={`swatch-btn ${selectedColorId === color.id ? 'active' : ''}`}
+              style={{ backgroundColor: color.hex }}
+              title={color.name}
+              onClick={() =>
+                setSelectedColorId(selectedColorId === color.id ? null : color.id)
+              }
+              aria-label={`Filtrar por color ${color.name}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="filter-group">
+        <div className="filter-group-title">Talle disponible</div>
+        <div className="filter-pills">
+          {ALL_SIZES.map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              className={`filter-pill ${selectedSize === sz ? 'active' : ''}`}
+              onClick={() => setSelectedSize(selectedSize === sz ? null : sz)}
+            >
+              {sz}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="filter-group" style={{ marginBottom: 0 }}>
+        <div className="filter-group-title">Tejido</div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={onlyRetroWeight}
+            onChange={(e) => setOnlyRetroWeight(e.target.checked)}
+          />
+          Piqué / Algodón pesado (+200 g/m²)
+        </label>
+      </div>
+    </>
+  );
+
   const scrollToCatalog = () => {
     document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -240,90 +401,7 @@ export function App() {
                 )}
               </div>
 
-              <div className="filter-group">
-                <div className="filter-group-title">Categoría</div>
-                <div className="filter-checkbox-list">
-                  {CATEGORIES.filter((c) => c.id !== 'todas').map((cat) => (
-                    <label key={cat.id} className="filter-checkbox-item">
-                      <input
-                        type="checkbox"
-                        checked={activeCategory === 'todas' || activeCategory === cat.id}
-                        onChange={() =>
-                          setActiveCategory(
-                            activeCategory === cat.id ? 'todas' : (cat.id as CategoryId)
-                          )
-                        }
-                      />
-                      <span>
-                        {cat.label} ({categoryCounts[cat.id] ?? 0})
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="filter-group">
-                <div className="filter-group-title">Corte / Género</div>
-                <div className="filter-checkbox-list">
-                  {ALL_FITS.map((fit) => (
-                    <label key={fit} className="filter-checkbox-item">
-                      <input
-                        type="checkbox"
-                        checked={selectedFit === fit}
-                        onChange={() => setSelectedFit(selectedFit === fit ? null : fit)}
-                      />
-                      <span>{fit}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="filter-group">
-                <div className="filter-group-title">Color Base</div>
-                <div className="swatch-grid">
-                  {FILTER_COLORS.map((color) => (
-                    <button
-                      key={color.id}
-                      type="button"
-                      className={`swatch-btn ${selectedColorId === color.id ? 'active' : ''}`}
-                      style={{ backgroundColor: color.hex }}
-                      title={color.name}
-                      onClick={() =>
-                        setSelectedColorId(selectedColorId === color.id ? null : color.id)
-                      }
-                      aria-label={`Filtrar por color ${color.name}`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="filter-group">
-                <div className="filter-group-title">Talle disponible</div>
-                <div className="filter-pills">
-                  {ALL_SIZES.map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      className={`filter-pill ${selectedSize === sz ? 'active' : ''}`}
-                      onClick={() => setSelectedSize(selectedSize === sz ? null : sz)}
-                    >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="filter-group" style={{ marginBottom: 0 }}>
-                <div className="filter-group-title">Tejido</div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={onlyRetroWeight}
-                    onChange={(e) => setOnlyRetroWeight(e.target.checked)}
-                  />
-                  Piqué / Algodón pesado (+200 g/m²)
-                </label>
-              </div>
+              {renderFilterControls()}
             </aside>
 
             <div>
@@ -339,17 +417,59 @@ export function App() {
                   )}
                 </div>
 
-                <select
-                  className="sort-select"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  aria-label="Ordenar productos"
-                >
-                  <option value="popular">Ordenar: Más elegidas</option>
-                  <option value="price-asc">Menor precio</option>
-                  <option value="price-desc">Mayor precio</option>
-                </select>
+                <div className="toolbar-actions">
+                  <button
+                    type="button"
+                    className={`mobile-filter-btn ${activeFilterCount > 0 ? 'has-filters' : ''}`}
+                    onClick={() => setMobileFiltersOpen(true)}
+                    aria-expanded={mobileFiltersOpen}
+                    aria-controls="mobile-filters-sheet"
+                  >
+                    <SlidersHorizontal size={15} />
+                    <span>Filtrar</span>
+                    {activeFilterCount > 0 && (
+                      <span className="filter-badge">{activeFilterCount}</span>
+                    )}
+                  </button>
+
+                  <select
+                    className="sort-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                    aria-label="Ordenar productos"
+                  >
+                    <option value="popular">Ordenar: Más elegidas</option>
+                    <option value="price-asc">Menor precio</option>
+                    <option value="price-desc">Mayor precio</option>
+                  </select>
+                </div>
               </div>
+
+              {activeFilterChips.length > 0 && (
+                <div className="active-filter-chips" aria-label="Filtros activos">
+                  {activeFilterChips.map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      className="filter-chip"
+                      onClick={chip.onRemove}
+                      aria-label={`Quitar filtro ${chip.label}`}
+                    >
+                      <span>{chip.label}</span>
+                      <X size={12} />
+                    </button>
+                  ))}
+                  {activeFilterChips.length > 1 && (
+                    <button
+                      type="button"
+                      className="filter-chip-clear"
+                      onClick={resetFilters}
+                    >
+                      Limpiar todo
+                    </button>
+                  )}
+                </div>
+              )}
 
               {filteredProducts.length === 0 ? (
                 <div
@@ -414,6 +534,64 @@ export function App() {
         onClose={() => setAdminOpen(false)}
         onCatalogChanged={refreshCatalog}
       />
+
+      {mobileFiltersOpen && (
+        <div
+          className="filter-sheet-backdrop"
+          onClick={() => setMobileFiltersOpen(false)}
+          role="presentation"
+        >
+          <div
+            id="mobile-filters-sheet"
+            className="filter-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filtros de catálogo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="filter-sheet-handle" aria-hidden="true" />
+            <div className="filter-sheet-header">
+              <div className="filter-sheet-title-wrap">
+                <h2>
+                  <SlidersHorizontal size={15} />
+                  Filtros
+                </h2>
+                {activeFilterCount > 0 && (
+                  <span className="filter-badge">{activeFilterCount}</span>
+                )}
+              </div>
+              <div className="filter-sheet-header-actions">
+                {hasActiveFilters && (
+                  <button type="button" className="reset-filters-btn" onClick={resetFilters}>
+                    Limpiar todo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="filter-sheet-close"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  aria-label="Cerrar filtros"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="filter-sheet-body">{renderFilterControls()}</div>
+
+            <div className="filter-sheet-footer">
+              <button
+                type="button"
+                className="btn-primary filter-sheet-apply"
+                onClick={() => setMobileFiltersOpen(false)}
+              >
+                Ver {filteredProducts.length}{' '}
+                {filteredProducts.length === 1 ? 'camiseta' : 'camisetas'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
